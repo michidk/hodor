@@ -1,12 +1,23 @@
-# hodor
+<h1 align="center">hodor</h1>
 
-A tiny reverse proxy that holds the door — put it in front of any app to gate access behind a single shared password. No users, no database, no OAuth. Just one password and a login page.
+<p align="center">
+  A tiny reverse proxy that holds the door: put it in front of any app to gate access behind a single shared password.<br>
+  No users, no database, no OAuth. Just one password and a login page.
+</p>
 
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="#configuration">Configuration</a> · <a href="#forwarded-authentication">Authentication</a></p>
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#forwarded-authentication">Authentication</a>
+</p>
 
-<p align="center"><a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a></p>
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
 
-<p align="center"><img src=".github/images/hero.webp" width="800" alt="Hodor reverse proxy illustration"></p>
+<p align="center">
+  <img src=".github/images/hero.webp" width="800" alt="Hodor reverse proxy illustration">
+</p>
 
 ## Features
 
