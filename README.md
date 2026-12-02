@@ -86,7 +86,9 @@ Hodor uses layered configuration. Each layer overrides the previous:
 | Key | Env var | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `password` | `PASSWORD` | yes | | The shared password; must not be empty |
-| `upstream` | `UPSTREAM` | yes | | Backend URL to proxy to (e.g. `http://app:3000`); must not be empty. Upstream connections are plain HTTP only — `https://` upstreams are not supported, so terminate TLS before hodor's upstream connection |
+| `upstream` | `UPSTREAM` | proxy mode | | Backend URL to proxy to (e.g. `http://app:3000`); must not be empty. Upstream connections are plain HTTP only — `https://` upstreams are not supported, so terminate TLS before hodor's upstream connection |
+| `forward_auth_url` | `FORWARD_AUTH_URL` | no | | Public HTTPS login origin; enables authentication-only mode without an upstream. See [forward auth](docs/forward-auth.md) |
+| `allowed_redirect_origins` | `ALLOWED_REDIRECT_ORIGINS` | forward-auth mode | | Comma-separated exact HTTPS application origins allowed to authenticate and receive login redirects |
 | `upstream_header` | `UPSTREAM_HEADER` | no | | Static request header as `Name: value`, replacing any client values. See below for reserved headers |
 | `secret` | `SECRET` | no | random | Non-empty cookie signing key. Set this to persist sessions across restarts |
 | `listen` | `LISTEN` | no | `:8080` | Listen address |
@@ -107,6 +109,15 @@ Hodor uses layered configuration. Each layer overrides the previous:
 | `cookie_domain` | `COOKIE_DOMAIN` | no | | Optional cookie domain, for example `.preview.example.com`, to share a login across subdomains |
 | `log_format` | `LOG_FORMAT` | no | `compact` | Tracing output format: `compact` or `json` |
 | — | `RUST_LOG` | no | `info` | Log level filter (e.g. `debug`, `hodor=trace`) |
+
+### Central authentication with an ingress
+
+Use [forward-auth mode](docs/forward-auth.md) to deploy Hodor once behind Traefik
+or ingress-nginx and protect multiple applications under a shared cookie domain.
+It requires an explicit origin allowlist, trusted proxy networks, a stable
+`SECRET`, `COOKIE_DOMAIN`, and `SECURE_COOKIE=true`. The ingress proxies application
+traffic directly; Hodor only handles login and session checks. The default
+sidecar proxy mode is unchanged.
 
 ### Static upstream header
 
@@ -291,6 +302,7 @@ Templates use [Jinja2 syntax](https://jinja.palletsprojects.com/) (via [minijinj
 | --- | --- | --- |
 | `title` | string | The configured title (auto-escaped) |
 | `show_error` | bool | `true` when the user entered a wrong password |
+| `redirect` | string or none | Server-validated return destination in forward-auth mode; unset in proxy mode |
 | `custom_css` | string | The configured `custom_css` — include it with `{{ custom_css \| safe }}` to keep the override working in your template |
 | `disable_default_css` | bool | `true` when `disable_default_css` is set — custom templates can use it to gate their own base styles |
 
@@ -299,7 +311,7 @@ Templates use [Jinja2 syntax](https://jinja.palletsprojects.com/) (via [minijinj
 Use the built-in [`src/template.html`](src/template.html) as a starting point for custom designs.
 
 1. The form **must** POST to `/_gate/login` with a `password` field
-2. Include a `redirect` hidden field (populated via JS) so users return to the page they were trying to access
+2. Include a `redirect` hidden field with `value="{{ redirect | default('/', true) }}"`. Only populate it from the current browser URL when `{% if not redirect %}`; forward-auth mode provides the validated app destination.
 3. Use `{% if show_error %}` to conditionally show error messages
 
 ## Custom Error Page

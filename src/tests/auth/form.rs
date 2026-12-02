@@ -128,3 +128,20 @@ fn decode_form_component_incomplete_percent() {
     assert_eq!(decode_form_component("100%"), "100%");
     assert_eq!(decode_form_component("100%2"), "100%2");
 }
+
+#[test]
+fn malformed_percent_encoding_next_to_unicode_does_not_panic() {
+    assert_eq!(decode_form_component("%é"), "%é");
+    assert_eq!(decode_form_component("%aé"), "%aé");
+}
+
+#[test]
+fn local_redirect_rejects_browser_backslashes_and_control_characters() {
+    for value in [
+        "/\\evil.test",
+        "/\r\nLocation: https://evil.test",
+        "/\t/evil.test",
+    ] {
+        assert_eq!(sanitize_redirect(value), "/");
+    }
+}

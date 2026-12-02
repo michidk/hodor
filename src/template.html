@@ -99,7 +99,7 @@
   <main class="card">
     <h1>{{ title }}</h1>
     <form method="post" action="/_gate/login">
-      <input type="hidden" name="redirect" value="/">
+      <input type="hidden" name="redirect" value="{{ redirect | default('/', true) }}">
       <label for="password">Password</label>
       <div class="password-field">
         <input id="password" name="password" type="password" autocomplete="current-password" autofocus required{% if show_error %} aria-invalid="true" aria-describedby="password-error"{% endif %}>
@@ -125,10 +125,12 @@
       toggle.querySelector('.eye-slash').setAttribute('visibility', visible ? 'visible' : 'hidden');
       toggle.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
     });
+    {% if not redirect %}
     const redirect = document.querySelector('input[name="redirect"]');
     if (redirect) {
       redirect.value = `${window.location.pathname}${window.location.search}${window.location.hash}` || '/';
     }
+    {% endif %}
   </script>
 </body>
 </html>

@@ -5,8 +5,8 @@ mod session;
 
 use axum::body::Body;
 use axum::extract::{ConnectInfo, State};
-use axum::http::header::{HeaderValue, SET_COOKIE};
-use axum::http::{Request, Response};
+use axum::http::header::{CACHE_CONTROL, HeaderValue, SET_COOKIE};
+use axum::http::{Request, Response, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -14,7 +14,7 @@ use subtle::ConstantTimeEq;
 use tracing::{info, warn};
 
 use crate::state::AppState;
-use crate::templates::{internal_server_error, login_page_response};
+use crate::templates::{internal_server_error, login_page_with_redirect};
 pub(crate) use bypass_path::{BypassPath, is_bypass_path};
 pub(crate) use form::{collect_body, form_value, parse_form_body, sanitize_redirect};
 pub(crate) use rate_limit::{
@@ -28,8 +28,26 @@ pub(crate) use session::{is_authenticated, load_secret};
 
 const FAILED_LOGIN_DELAY: Duration = Duration::from_millis(500);
 
-pub(crate) async fn login_get() -> impl IntoResponse {
-    Redirect::to("/")
+pub(crate) async fn login_get(
+    State(state): State<AppState>,
+    request: Request<Body>,
+) -> Response<Body> {
+    if state.forward_auth.is_none() {
+        return Redirect::to("/").into_response();
+    }
+    let query = parse_form_body(&hyper::body::Bytes::copy_from_slice(
+        request.uri().query().unwrap_or_default().as_bytes(),
+    ));
+    let redirect =
+        crate::forward_auth::sanitize_return(&state, form_value(&query, "redirect").unwrap_or("/"));
+    let mut response = login_page_with_redirect(&state, false, Some(&redirect));
+    if response.status() == StatusCode::UNAUTHORIZED {
+        *response.status_mut() = StatusCode::OK;
+    }
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 pub(crate) async fn health() -> &'static str {
@@ -41,6 +59,9 @@ pub(crate) async fn logout(State(state): State<AppState>) -> Response<Body> {
     match HeaderValue::from_str(&clear_cookie(&state)) {
         Ok(value) => {
             response.headers_mut().insert(SET_COOKIE, value);
+            response
+                .headers_mut()
+                .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
             response
         }
         Err(_) => internal_server_error(&state),
@@ -70,7 +91,8 @@ pub(crate) async fn login_post(
     };
 
     let form = parse_form_body(&body);
-    let redirect = sanitize_redirect(form_value(&form, "redirect").unwrap_or("/"));
+    let redirect =
+        crate::forward_auth::sanitize_return(&state, form_value(&form, "redirect").unwrap_or("/"));
     let password = form_value(&form, "password").unwrap_or("");
 
     if !bool::from(password.as_bytes().ct_eq(state.password.as_slice())) {
@@ -79,7 +101,11 @@ pub(crate) async fn login_post(
         }
         info!(client_ip = %client_ip, success = false, rate_limited = false, "login attempt");
         tokio::time::sleep(FAILED_LOGIN_DELAY).await;
-        return login_page_response(&state, true);
+        return login_page_with_redirect(
+            &state,
+            true,
+            state.forward_auth.as_ref().map(|_| redirect.as_str()),
+        );
     }
 
     record_login_success(&state, client_ip);
@@ -92,6 +118,9 @@ pub(crate) async fn login_post(
         Ok(value) => {
             info!(client_ip = %client_ip, success = true, rate_limited = false, "login attempt");
             response.headers_mut().insert(SET_COOKIE, value);
+            response
+                .headers_mut()
+                .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
             response
         }
         Err(_) => internal_server_error(&state),

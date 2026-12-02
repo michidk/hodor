@@ -36,8 +36,10 @@ pub(crate) fn decode_form_component(value: &str) -> String {
                 index += 1;
             }
             b'%' if index + 2 < bytes.len() => {
-                let hex = &value[index + 1..index + 3];
-                if let Ok(byte) = u8::from_str_radix(hex, 16) {
+                let byte = value
+                    .get(index + 1..index + 3)
+                    .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+                if let Some(byte) = byte {
                     decoded.push(byte);
                     index += 3;
                 } else {
@@ -56,7 +58,13 @@ pub(crate) fn decode_form_component(value: &str) -> String {
 }
 
 pub(crate) fn sanitize_redirect(redirect: &str) -> String {
-    if redirect.starts_with('/') && !redirect.starts_with("//") {
+    if redirect.starts_with('/')
+        && !redirect.starts_with("//")
+        && !redirect
+            .bytes()
+            .any(|byte| byte.is_ascii_control() || byte == b'\\')
+        && axum::http::HeaderValue::from_str(redirect).is_ok()
+    {
         redirect.to_string()
     } else {
         "/".to_string()

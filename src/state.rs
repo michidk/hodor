@@ -17,6 +17,7 @@ use crate::templates::{
 #[derive(Clone)]
 pub(crate) struct AppState {
     pub(crate) password: Vec<u8>,
+    pub(crate) forward_auth: Option<crate::forward_auth::ForwardAuth>,
     pub(crate) title: String,
     pub(crate) custom_css: String,
     pub(crate) disable_default_css: bool,
@@ -42,18 +43,23 @@ pub(crate) struct AppState {
 }
 
 pub(crate) fn build_app_state(config: Config) -> AppState {
-    let upstream: Uri = config
-        .upstream
-        .parse()
-        .expect("UPSTREAM must be a valid URI");
-    let upstream_scheme = upstream
-        .scheme_str()
-        .expect("UPSTREAM must include a scheme")
-        .to_string();
+    let forward_auth = crate::forward_auth::ForwardAuth::from_config(&config)
+        .expect("forward auth configuration must be valid");
+    let upstream_url = if forward_auth.is_some() {
+        "/"
+    } else {
+        &config.upstream
+    };
+    let upstream: Uri = upstream_url.parse().expect("UPSTREAM must be a valid URI");
+    let upstream_scheme = upstream.scheme_str().unwrap_or_default().to_string();
     let upstream_authority = upstream
         .authority()
-        .expect("UPSTREAM must include an authority")
-        .to_string();
+        .map(|authority| authority.to_string())
+        .unwrap_or_default();
+    assert!(
+        forward_auth.is_some() || (!upstream_scheme.is_empty() && !upstream_authority.is_empty()),
+        "UPSTREAM must include a scheme and authority"
+    );
     let upstream_base_path = upstream.path().trim_end_matches('/').to_string();
     let custom_css = config.custom_css.unwrap_or_default();
     let template_source = load_template(config.template.as_deref());
@@ -78,6 +84,7 @@ pub(crate) fn build_app_state(config: Config) -> AppState {
     connector.set_connect_timeout(Some(Duration::from_secs(config.upstream_connect_timeout)));
     let client = Client::builder(TokioExecutor::new()).build(connector);
     AppState {
+        forward_auth,
         password: config.password.into_bytes(),
         title: config.title,
         custom_css,

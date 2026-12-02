@@ -8,6 +8,10 @@ Hodor is a tiny Rust reverse proxy that gates any web app behind a single shared
 
 Single-binary HTTP server built on axum + hyper. `src/main.rs` wires the server, with focused modules for configuration, state construction, authentication, proxying, and template rendering. Default templates live in `src/template.html` and `src/error_template.html`.
 
+### Forward authentication
+
+`FORWARD_AUTH_URL` selects authentication-only mode. `src/forward_auth.rs` validates ingress trust and original request metadata; `src/forward_auth/redirect.rs` validates exact allowed origins and return URLs. `/_gate/auth` returns 200/401 for ingress-nginx, while `/_gate/forward-auth` redirects unauthenticated browsers for Traefik. Both require explicit trusted proxy CIDRs and reject malformed or disallowed forwarded origins even with a valid session. Auth-only mode never proxies and rejects global bypass settings. Ingress configuration must overwrite client-supplied identity headers. See `docs/forward-auth.md`.
+
 ### Request Flow
 
 1. Request arrives at hodor
@@ -24,7 +28,7 @@ Single-binary HTTP server built on axum + hyper. `src/main.rs` wires the server,
 - **Forwarded auth**: every proxied request gets `X-Hodor-Auth: password|bypass|public`. Client-supplied `X-Hodor-*` headers are stripped first, so the value cannot be forged — keep that strip unconditional and ahead of the auth decision
 - **Public paths**: `BYPASS_PATHS` matches the path only, exact unless it ends in `/*`. Non-canonical paths (dot segments, `//`, `%2e`/`%2f`/`%25`) deliberately fail closed into the gate rather than being normalised, because hodor forwards the raw path
 - **Brute-force protection**: in-memory `HashMap<IpAddr, LoginRecord>` behind `Arc<Mutex<_>>` — sliding-window rate limit (5 attempts / 60s per IP), escalating lockouts after 10 consecutive failures (60s doubling per failure, capped at 1h), 500ms delay on failed attempts, 10s deadline for collecting the login body, `Retry-After` on 429s, capped at 10k tracked IPs with oldest-entry eviction. Client IP is the TCP peer address, or the rightmost `X-Forwarded-For` entry when `TRUST_PROXY=true`
-- **Template system**: Jinja2 templates via minijinja. Built-in login template in `src/template.html` and error template in `src/error_template.html` (both embedded via `include_str!`). Custom templates via `TEMPLATE`/`ERROR_TEMPLATE` config; extra CSS via `CUSTOM_CSS` (injected after the built-in styles, unescaped); `DISABLE_DEFAULT_CSS` drops the built-in styles entirely. Login variables: `title`, `show_error`, `custom_css`, `disable_default_css`. Error variables: `title`, `status_code`, `heading`, `message`, `custom_css`, `disable_default_css`.
+- **Template system**: Jinja2 templates via minijinja. Built-in login template in `src/template.html` and error template in `src/error_template.html` (both embedded via `include_str!`). Custom templates via `TEMPLATE`/`ERROR_TEMPLATE` config; extra CSS via `CUSTOM_CSS` (injected after the built-in styles, unescaped); `DISABLE_DEFAULT_CSS` drops the built-in styles entirely. Login variables: `title`, `show_error`, `custom_css`, `disable_default_css`, `redirect` (server-validated in forward-auth mode). Error variables: `title`, `status_code`, `heading`, `message`, `custom_css`, `disable_default_css`.
 - **Proxy**: streaming (bodies are not buffered in memory), sets `X-Forwarded-For`/`X-Forwarded-Proto`, strips hop-by-hop headers
 
 ### Dependencies
@@ -41,7 +45,7 @@ No database, no ORM, no framework magic.
 
 Layered: defaults → `hodor.toml` → environment variables. See README.md for the full table.
 
-Required: `password`/`PASSWORD`, `upstream`/`UPSTREAM`. Everything else has defaults.
+Required in proxy mode: `password`/`PASSWORD`, `upstream`/`UPSTREAM`. Forward-auth mode instead requires `FORWARD_AUTH_URL`, `ALLOWED_REDIRECT_ORIGINS`, `SECRET`, `COOKIE_DOMAIN`, `SECURE_COOKIE=true`, `TRUST_PROXY=true` and explicit `TRUSTED_PROXY_CIDRS`.
 
 ## Build & Test
 
