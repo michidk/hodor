@@ -10,7 +10,7 @@ Single-binary HTTP server built on axum + hyper. `src/main.rs` wires the server,
 
 ### Forward authentication
 
-`FORWARD_AUTH_URL` selects authentication-only mode. `src/forward_auth.rs` validates ingress trust and original request metadata; `src/forward_auth/redirect.rs` validates exact allowed origins and return URLs. `/_gate/auth` returns 200/401 for ingress-nginx, while `/_gate/forward-auth` redirects unauthenticated browsers for Traefik. Both require explicit trusted proxy CIDRs and reject malformed or disallowed forwarded origins even with a valid session. Auth-only mode never proxies and rejects global bypass settings. Ingress configuration must overwrite client-supplied identity headers. See `docs/forward-auth.md`.
+`FORWARD_AUTH_URL` selects authentication-only mode. `src/forward_auth.rs` validates ingress trust and original request metadata; `src/forward_auth/redirect.rs` validates exact allowed origins and return URLs. `/_gate/auth` returns 200/401 for ingress-nginx, while `/_gate/forward-auth` redirects unauthenticated browsers for Traefik. Both require explicit trusted proxy CIDRs and reject malformed or disallowed forwarded origins even with a valid session. Auth-only mode never proxies and rejects global bypass settings. Ingress configuration must overwrite client-supplied identity headers. See [central authentication in the README](README.md#central-authentication-with-an-ingress).
 
 ### Request Flow
 
