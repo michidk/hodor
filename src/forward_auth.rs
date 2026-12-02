@@ -11,8 +11,8 @@ use crate::auth::{is_authenticated, is_trusted_proxy};
 use crate::config::Config;
 use crate::state::AppState;
 
-pub(crate) use redirect::{encode_component, sanitize_return};
-use redirect::{origin, valid_destination};
+use redirect::parse_destination;
+pub(crate) use redirect::sanitize_return;
 
 #[derive(Clone)]
 pub(crate) struct ForwardAuth {
@@ -43,8 +43,10 @@ impl ForwardAuth {
     }
 
     fn allows(&self, destination: &str) -> bool {
-        valid_destination(destination)
-            && origin(destination).is_some_and(|value| self.allowed_origins.contains(&value))
+        parse_destination(destination).is_some_and(|url| {
+            self.allowed_origins
+                .contains(&url.origin().ascii_serialization())
+        })
     }
 }
 
@@ -72,23 +74,23 @@ fn configured_origin(url: &str, domain: &str) -> Result<String, String> {
     let invalid = || {
         "forward-auth origins must be HTTPS origins within COOKIE_DOMAIN, without paths, queries, fragments or credentials".to_string()
     };
-    let value = origin(url).ok_or_else(invalid)?;
-    if !url.eq_ignore_ascii_case(&value) && !url.eq_ignore_ascii_case(&format!("{value}/")) {
+    let parsed = parse_destination(url).ok_or_else(invalid)?;
+    let uri: http::Uri = url.parse().map_err(|_| invalid())?;
+    if uri.path() != "/" || uri.query().is_some() {
         return Err(invalid());
     }
-    let uri: http::Uri = value.parse().map_err(|_| invalid())?;
-    let host = uri.host().ok_or_else(invalid)?;
+    let host = parsed.domain().ok_or_else(invalid)?;
     let domain = domain
         .strip_prefix('.')
         .unwrap_or(domain)
         .to_ascii_lowercase();
-    if !value.starts_with("https://")
+    if parsed.scheme() != "https"
         || domain.is_empty()
         || !(host == domain || host.ends_with(&format!(".{domain}")))
     {
         return Err(invalid());
     }
-    Ok(value)
+    Ok(parsed.origin().ascii_serialization())
 }
 
 pub(crate) async fn check(
@@ -140,11 +142,10 @@ fn evaluate(
     if is_authenticated(request.headers(), &state.secret) {
         return (StatusCode::OK, [("x-hodor-auth", "password")]).into_response();
     }
-    let login = format!(
-        "{}/_gate/login?redirect={}",
-        config.login_origin,
-        encode_component(&destination)
-    );
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("redirect", &destination)
+        .finish();
+    let login = format!("{}/_gate/login?{query}", config.login_origin);
     if redirect_to_login {
         let mut response = Redirect::to(&login).into_response();
         *response.status_mut() = StatusCode::FOUND;
@@ -161,13 +162,10 @@ fn forwarded_destination(headers: &HeaderMap) -> Option<String> {
     if proto != "https" || !path.starts_with('/') || path.starts_with("//") {
         return None;
     }
-    let destination = format!("{proto}://{host}{path}");
     // Validate the authority separately so a slash in X-Forwarded-Host cannot
     // turn attacker-controlled header text into an allowed origin's path.
-    if origin(&format!("{proto}://{host}"))? != format!("{proto}://{}", host.to_ascii_lowercase()) {
-        return None;
-    }
-    Some(destination)
+    host.parse::<http::uri::Authority>().ok()?;
+    Some(format!("{proto}://{host}{path}"))
 }
 
 fn single_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {

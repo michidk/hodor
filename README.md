@@ -285,7 +285,8 @@ network unless every workload in it is trusted.
 Both the login origin and allowed application origins must use HTTPS and belong
 to `COOKIE_DOMAIN`. Origins are exact scheme/host/port entries, without paths,
 queries, fragments, credentials or wildcards. Hostnames are case-insensitive;
-explicit ports must match. A trailing slash on configured origins is accepted.
+HTTPS port 443 is equivalent to an omitted port; other ports must match.
+A trailing slash on configured origins is accepted.
 The cookie domain must also be a domain browsers permit cookies for, not a public
 suffix such as `com` or `co.uk`.
 

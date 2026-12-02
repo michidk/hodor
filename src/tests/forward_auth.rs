@@ -305,13 +305,16 @@ async fn login_rejects_hostile_return_destinations_on_get_and_post() {
         "/\r\nLocation: https://evil.test",
         "javascript:alert(1)",
         "https://app.example.com:444/",
+        "https://@app.example.com/",
+        "https://%61pp.example.com/",
+        "https:///app.example.com/",
+        "https://app.example.com:/",
         "http://app.example.com/",
     ] {
         let gate = Gate::start(state()).await;
-        let query = format!(
-            "redirect={}",
-            crate::forward_auth::encode_component(destination)
-        );
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("redirect", destination)
+            .finish();
         let page = gate
             .request(Method::GET, &format!("/_gate/login?{query}"), &[], "")
             .await;
@@ -356,6 +359,8 @@ fn invalid_forward_auth_configuration_fails_closed() {
     for (key, value) in [
         ("FORWARD_AUTH_URL", "http://auth.example.com"),
         ("FORWARD_AUTH_URL", "https://auth.example.com/login"),
+        ("FORWARD_AUTH_URL", "https://auth.example.com/a/.."),
+        ("FORWARD_AUTH_URL", "https://auth.example.com/%2e/"),
         ("FORWARD_AUTH_URL", "https://user@auth.example.com"),
         ("FORWARD_AUTH_URL", "https://auth.example.com?x=1"),
         ("FORWARD_AUTH_URL", "https://auth.example.com#fragment"),
@@ -416,4 +421,65 @@ async fn original_uri_may_contain_commas() {
             StatusCode::OK
         );
     }
+}
+
+#[tokio::test]
+async fn https_default_port_has_the_same_origin() {
+    let mut pairs = configuration();
+    pairs.push(("FORWARD_AUTH_URL", "https://auth.example.com:443/"));
+    let state = build_app_state(load_config_with_env(pairs).unwrap());
+    let cookie = format!("hodor={}", sign_token(&state.secret, now_unix() + 1000));
+    let gate = Gate::start(state).await;
+    let headers = [
+        ("x-forwarded-proto", "https"),
+        ("x-forwarded-host", "APP.example.com:443"),
+        ("x-forwarded-uri", "/private"),
+        ("cookie", cookie.as_str()),
+    ];
+    assert_eq!(
+        gate.request(Method::GET, "/_gate/auth", &headers, "")
+            .await
+            .status,
+        StatusCode::OK
+    );
+    let login = gate
+        .request(
+            Method::POST,
+            "/_gate/login",
+            &[],
+            "password=test-password&redirect=https%3A%2F%2Fapp.example.com%3A443%2Fprivate",
+        )
+        .await;
+    assert_eq!(
+        login.headers[LOCATION],
+        "https://app.example.com:443/private"
+    );
+}
+
+#[tokio::test]
+async fn encoded_unicode_and_reserved_password_characters_log_in() {
+    let mut state = state();
+    state.password = "s+é&=%".as_bytes().to_vec();
+    let gate = Gate::start(state).await;
+    let response = gate.request(
+        Method::POST,
+        "/_gate/login",
+        &[],
+        "password=s%2B%C3%A9%26%3D%25&redirect=https%3A%2F%2Fapp.example.com%2Fsearch%3Fq%3Da%2Bb%26next%3D%252F",
+    ).await;
+    assert_eq!(response.status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        response.headers[LOCATION],
+        "https://app.example.com/search?q=a+b&next=%2F"
+    );
+    let cookie = response.headers[SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    assert_eq!(
+        gate.check("/_gate/auth", cookie).await.status,
+        StatusCode::OK
+    );
 }
