@@ -7,8 +7,8 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use crate::auth::{
-    BodyError, LOGIN_BODY_TIMEOUT, MAX_LOGIN_BODY_SIZE, collect_body, decode_form_component,
-    form_value, parse_form_body, sanitize_redirect,
+    BodyError, LOGIN_BODY_TIMEOUT, MAX_LOGIN_BODY_SIZE, collect_body, form_value, parse_form_body,
+    sanitize_redirect,
 };
 
 #[test]
@@ -103,28 +103,38 @@ fn form_value_missing_key() {
 }
 
 #[test]
-fn decode_form_component_plain() {
-    assert_eq!(decode_form_component("hello"), "hello");
+fn login_form_decodes_passwords_and_tolerates_malformed_escapes() {
+    for (encoded, expected) in [
+        ("hello", "hello"),
+        ("hello+world", "hello world"),
+        ("%2Fdashboard", "/dashboard"),
+        ("100%25", "100%"),
+        ("a+b%3Dc", "a b=c"),
+        ("%2B%26%3D", "+&="),
+        ("100%", "100%"),
+        ("100%2", "100%2"),
+        ("%é", "%é"),
+        ("%aé", "%aé"),
+        ("%C3%A9", "é"),
+    ] {
+        let form = parse_form_body(&Bytes::from(format!("password={encoded}")));
+        assert_eq!(form_value(&form, "password"), Some(expected));
+    }
 }
 
 #[test]
-fn decode_form_component_plus_to_space() {
-    assert_eq!(decode_form_component("hello+world"), "hello world");
+fn duplicate_form_fields_keep_the_first_value() {
+    let form = parse_form_body(&Bytes::from("password=first&password=second&redirect=%2F"));
+    assert_eq!(form_value(&form, "password"), Some("first"));
 }
 
 #[test]
-fn decode_form_component_percent_encoding() {
-    assert_eq!(decode_form_component("%2Fdashboard"), "/dashboard");
-    assert_eq!(decode_form_component("100%25"), "100%");
-}
-
-#[test]
-fn decode_form_component_mixed() {
-    assert_eq!(decode_form_component("a+b%3Dc"), "a b=c");
-}
-
-#[test]
-fn decode_form_component_incomplete_percent() {
-    assert_eq!(decode_form_component("100%"), "100%");
-    assert_eq!(decode_form_component("100%2"), "100%2");
+fn local_redirect_rejects_browser_backslashes_and_control_characters() {
+    for value in [
+        "/\\evil.test",
+        "/\r\nLocation: https://evil.test",
+        "/\t/evil.test",
+    ] {
+        assert_eq!(sanitize_redirect(value), "/");
+    }
 }
