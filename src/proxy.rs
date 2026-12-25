@@ -266,7 +266,9 @@ pub(crate) fn resolve_forwarded_proto(headers: &HeaderMap, trust_proxy: bool) ->
     }
 
     match rightmost {
-        Some(value) if value.eq_ignore_ascii_case("https") => ForwardedProto::Https,
+        Some(value) if value.eq_ignore_ascii_case("https") || value.eq_ignore_ascii_case("wss") => {
+            ForwardedProto::Https
+        }
         Some(value) if value.eq_ignore_ascii_case("http") => ForwardedProto::Http,
         _ => ForwardedProto::Http,
     }

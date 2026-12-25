@@ -199,6 +199,28 @@ fn append_forwarded_headers_rejects_proto_from_untrusted_client() {
 }
 
 #[test]
+fn resolve_forwarded_proto_normalizes_trusted_websocket_schemes() {
+    for (value, expected) in [
+        ("wss", ForwardedProto::Https),
+        ("WSS", ForwardedProto::Https),
+        ("http, wss", ForwardedProto::Https),
+        ("ws", ForwardedProto::Http),
+        ("https, ws", ForwardedProto::Http),
+    ] {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            HeaderName::from_static(X_FORWARDED_PROTO_HEADER),
+            HeaderValue::from_static(value),
+        );
+        assert_eq!(resolve_forwarded_proto(&headers, true), expected);
+        assert_eq!(
+            resolve_forwarded_proto(&headers, false),
+            ForwardedProto::Http
+        );
+    }
+}
+
+#[test]
 fn resolve_forwarded_proto_reads_connection_nominated_source_header() {
     let mut headers = HeaderMap::new();
     headers.insert(
