@@ -39,6 +39,7 @@ pub(crate) fn validate_template(
         custom_css,
         disable_default_css,
         false,
+        None,
     )
     .map(|_| ())
 }
@@ -67,6 +68,7 @@ pub(crate) fn render_login_page(
     custom_css: &str,
     disable_default_css: bool,
     show_error: bool,
+    redirect: Option<&str>,
 ) -> Result<String, minijinja::Error> {
     let mut env = Environment::new();
     env.add_template(TEMPLATE_NAME, template_source)?;
@@ -75,6 +77,7 @@ pub(crate) fn render_login_page(
         custom_css => custom_css,
         disable_default_css => disable_default_css,
         show_error => show_error,
+        redirect => redirect,
     ))
 }
 
@@ -100,14 +103,28 @@ pub(crate) fn render_error_page(
 }
 
 pub(crate) fn login_page_response(state: &AppState, show_error: bool) -> Response<Body> {
+    login_page_with_redirect(state, show_error, None)
+}
+
+pub(crate) fn login_page_with_redirect(
+    state: &AppState,
+    show_error: bool,
+    redirect: Option<&str>,
+) -> Response<Body> {
     match render_login_page(
         &state.template_source,
         &state.title,
         &state.custom_css,
         state.disable_default_css,
         show_error,
+        redirect,
     ) {
-        Ok(page) => (StatusCode::UNAUTHORIZED, Html(page)).into_response(),
+        Ok(page) => (
+            StatusCode::UNAUTHORIZED,
+            [(axum::http::header::CACHE_CONTROL, "no-store")],
+            Html(page),
+        )
+            .into_response(),
         Err(error) => {
             warn!(%error, "failed to render login page");
             (StatusCode::INTERNAL_SERVER_ERROR, "internal server error").into_response()

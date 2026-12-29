@@ -26,6 +26,7 @@ figment = { version = "0.10", features = ["toml", "env"] }
 serde = { version = "1", features = ["derive"] }
 minijinja = "3"
 ipnet = "2"
+url = "2"
 
 [dev-dependencies]
 tokio = { version = "=1.54.1", features = ["test-util"] }

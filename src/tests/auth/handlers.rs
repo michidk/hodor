@@ -215,3 +215,13 @@ async fn unauthenticated_request_renders_login_without_contacting_upstream() {
     );
     server.abort();
 }
+
+#[tokio::test]
+async fn forward_auth_endpoints_are_disabled_in_proxy_mode() {
+    let (addr, server) = spawn_gate(test_state(false)).await;
+    for path in ["/_gate/auth", "/_gate/forward-auth"] {
+        let response = request(addr, Method::GET, path, Body::empty(), None).await;
+        assert_eq!(response.status, StatusCode::NOT_FOUND);
+    }
+    server.abort();
+}

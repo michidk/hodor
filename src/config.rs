@@ -11,6 +11,10 @@ pub(crate) struct Config {
     pub(crate) password: String,
     pub(crate) upstream: String,
     #[serde(default)]
+    pub(crate) forward_auth_url: Option<String>,
+    #[serde(default)]
+    pub(crate) allowed_redirect_origins: Vec<String>,
+    #[serde(default)]
     pub(crate) upstream_header: Option<String>,
     #[serde(default = "default_listen")]
     pub(crate) listen: String,
@@ -55,6 +59,8 @@ impl Default for Config {
         Self {
             password: String::new(),
             upstream: String::new(),
+            forward_auth_url: None,
+            allowed_redirect_origins: Vec::new(),
             upstream_header: None,
             listen: default_listen(),
             title: default_title(),
@@ -110,7 +116,7 @@ fn validate_config(config: &Config) -> Result<(), String> {
     if config.password.is_empty() {
         return Err("PASSWORD is required and cannot be empty".to_string());
     }
-    if config.upstream.is_empty() {
+    if config.upstream.is_empty() && config.forward_auth_url.is_none() {
         return Err("UPSTREAM is required and cannot be empty".to_string());
     }
     if config.secret.as_deref().is_some_and(str::is_empty) {
@@ -138,6 +144,7 @@ fn validate_config(config: &Config) -> Result<(), String> {
         validate_cookie_domain(domain)?;
     }
 
+    crate::forward_auth::ForwardAuth::from_config(config)?;
     Ok(())
 }
 
@@ -154,6 +161,8 @@ where
         match key.as_str() {
             "PASSWORD" => config.password = value,
             "UPSTREAM" => config.upstream = value,
+            "FORWARD_AUTH_URL" => config.forward_auth_url = Some(value),
+            "ALLOWED_REDIRECT_ORIGINS" => config.allowed_redirect_origins = parse_csv(&value),
             "UPSTREAM_HEADER" => config.upstream_header = Some(value),
             "LISTEN" => config.listen = value,
             "TITLE" => config.title = value,

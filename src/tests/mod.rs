@@ -1,5 +1,6 @@
 mod auth;
 mod config;
+mod forward_auth;
 mod proxy;
 mod templates;
 
@@ -19,6 +20,7 @@ fn test_secret() -> Vec<u8> {
 
 fn test_state(secure_cookie: bool) -> AppState {
     AppState {
+        forward_auth: None,
         password: b"hunter2".to_vec(),
         title: "Test".to_string(),
         custom_css: String::new(),

@@ -1,5 +1,6 @@
 mod auth;
 mod config;
+mod forward_auth;
 mod proxy;
 mod state;
 mod templates;
@@ -17,12 +18,18 @@ use proxy::proxy_or_login;
 use state::build_app_state;
 
 fn app(state: state::AppState) -> Router {
-    Router::new()
+    let router = Router::new()
         .route("/_gate/login", get(login_get).post(login_post))
         .route("/_gate/logout", get(logout))
         .route("/_gate/health", get(health))
-        .fallback(proxy_or_login)
-        .with_state(state)
+        .route("/_gate/auth", get(forward_auth::check))
+        .route("/_gate/forward-auth", get(forward_auth::forward));
+    let router = if state.forward_auth.is_some() {
+        router.fallback(login_get)
+    } else {
+        router.fallback(proxy_or_login)
+    };
+    router.with_state(state)
 }
 
 #[tokio::main]

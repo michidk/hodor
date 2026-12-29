@@ -271,3 +271,24 @@ fn upstream_header_rejects_malformed_or_reserved_headers_without_echoing_values(
         assert!(!error.contains("private-test-value"));
     }
 }
+
+#[test]
+fn forward_auth_configuration_does_not_require_an_upstream() {
+    let config = load_config_with_env([
+        ("PASSWORD", "test-password"),
+        ("FORWARD_AUTH_URL", "https://auth.example.com"),
+        ("SECURE_COOKIE", "true"),
+        (
+            "ALLOWED_REDIRECT_ORIGINS",
+            "https://app.example.com,https://tools.example.com",
+        ),
+        ("COOKIE_DOMAIN", "example.com"),
+        ("SECRET", "test-signing-key"),
+        ("TRUST_PROXY", "true"),
+        ("TRUSTED_PROXY_CIDRS", "127.0.0.1/32"),
+    ]);
+    assert!(
+        config.is_ok(),
+        "auth-only configuration should load: {config:?}"
+    );
+}
