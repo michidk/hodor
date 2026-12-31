@@ -22,10 +22,10 @@ http-body-util = "0.1"
 subtle = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
-figment = { version = "0.10", features = ["toml", "env"] }
+figment = { version = "0.11", features = ["toml", "env"] }
 serde = { version = "1", features = ["derive"] }
 minijinja = "3"
 ipnet = "2"
 
 [dev-dependencies]
-tokio = { version = "=1.54.1", features = ["test-util"] }
+tokio = { version = "=1.55.1", features = ["test-util"] }
